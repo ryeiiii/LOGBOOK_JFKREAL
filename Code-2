@@ -1,0 +1,316 @@
+<script>
+  // ---------------- STATE ----------------
+  const state = {
+    notes: [],
+    selectedId: null,
+    tempImageData: null,
+    tempAvatarData: null
+  };
+
+  const loadingScreen = document.getElementById('loadingScreen');
+  const heroSection = document.getElementById('heroSection');
+  const workshopSection = document.getElementById('workshopSection');
+
+  const getStartedBtn = document.getElementById('getStartedBtn');
+
+  const creatorName = document.getElementById('creatorName');
+  const creatorText = document.getElementById('creatorText');
+  const creatorAvatarImg = document.getElementById('creatorAvatarImg');
+
+  const notesList = document.getElementById('notesList');
+  const notesEmpty = document.getElementById('notesEmpty');
+  const notePreview = document.getElementById('notePreview');
+
+  const addImageBtn = document.getElementById('addImageBtn');
+  const submitNoteBtn = document.getElementById('submitNoteBtn');
+  const imageInput = document.getElementById('imageInput');
+  const creatorAvatar = document.getElementById('creatorAvatar');
+
+  const rulesBtn = document.getElementById('rulesBtn');
+  const rulesModal = document.getElementById('rulesModal');
+  const uploadModal = document.getElementById('uploadModal');
+  const confirmModal = document.getElementById('confirmModal');
+  const uploadConfirmBtn = document.getElementById('uploadConfirmBtn');
+  const confirmYesBtn = document.getElementById('confirmYesBtn');
+
+  const uploadIllustration = document.querySelector('.upload-illustration');
+
+  // ------------ DATA AWAL (BIAR NGGAK KOSONG) ------------
+  const initialNotes = [
+    {
+      id: 'sample-1',
+      name: 'MY BINI GWEHJ',
+      text: 'Hello, World',
+      date: '21 JUNE, 2025',
+      image: null,
+      avatar: creatorAvatarImg ? creatorAvatarImg.src : 'avatar-ryo.png'
+    },
+    {
+      id: 'sample-2',
+      name: 'MY BINI GWEHJ',
+      text:
+        'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.',
+      date: '21 JUNE, 2025',
+      image: null,
+      avatar: creatorAvatarImg ? creatorAvatarImg.src : 'avatar-ryo.png'
+    }
+  ];
+
+  function loadNotesFromStorage() {
+    try {
+      const raw = localStorage.getItem('ryo-workshop-notes');
+      if (raw) {
+        state.notes = JSON.parse(raw);
+      } else {
+        // kalau belum ada di storage, pakai sample
+        state.notes = initialNotes.slice();
+      }
+    } catch (e) {
+      console.error(e);
+      state.notes = initialNotes.slice();
+    }
+
+    if (state.notes.length > 0) {
+      state.selectedId = state.notes[0].id;
+    }
+  }
+
+  function saveNotesToStorage() {
+    try {
+      localStorage.setItem('ryo-workshop-notes', JSON.stringify(state.notes));
+    } catch (e) {
+      console.error('Gagal simpan ke localStorage:', e);
+    }
+  }
+
+  // Fake loading fade-out + init data
+  window.addEventListener('load', () => {
+    setTimeout(() => {
+      loadingScreen.classList.add('hidden');
+    }, 900);
+
+    // inisialisasi notes & render
+    loadNotesFromStorage();
+    renderNotes();
+    renderPreview();
+  });
+
+  // Hero -> Workshop transition
+  getStartedBtn.addEventListener('click', () => {
+    heroSection.style.display = 'none';
+    workshopSection.classList.add('active');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  // --------- MODAL HELPERS ----------
+  const openModal = (modal) => {
+    modal.classList.add('active');
+  };
+
+  const closeModal = (modal) => {
+    modal.classList.remove('active');
+  };
+
+  rulesBtn.addEventListener('click', () => openModal(rulesModal));
+
+  rulesModal.addEventListener('click', (e) => {
+    if (e.target === rulesModal || e.target.dataset.closeRules !== undefined) {
+      closeModal(rulesModal);
+    }
+  });
+
+  uploadModal.addEventListener('click', (e) => {
+    if (e.target === uploadModal || e.target.dataset.closeUpload !== undefined) {
+      closeModal(uploadModal);
+    }
+  });
+
+  confirmModal.addEventListener('click', (e) => {
+    if (e.target === confirmModal || e.target.dataset.closeConfirm !== undefined) {
+      closeModal(confirmModal);
+    }
+  });
+
+  // Open upload modal ketika klik tombol ADD IMAGE atau avatar
+  addImageBtn.addEventListener('click', () => {
+    uploadModal.dataset.mode = 'note';
+    openModal(uploadModal);
+  });
+
+  creatorAvatar.addEventListener('click', () => {
+    uploadModal.dataset.mode = 'avatar';
+    openModal(uploadModal);
+  });
+
+  // Biar area gambar "UPLOAD FROM UR DRIVE" juga bisa diklik
+  if (uploadIllustration) {
+    uploadIllustration.style.cursor = 'pointer';
+    uploadIllustration.addEventListener('click', () => {
+      imageInput.click();
+    });
+  }
+
+  // Tombol SUBMIT di modal upload -> buka file picker
+  uploadConfirmBtn.addEventListener('click', () => {
+    imageInput.click();
+  });
+
+  imageInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result;
+      const mode = uploadModal.dataset.mode || 'note';
+
+      if (mode === 'avatar') {
+        state.tempAvatarData = dataUrl;
+        creatorAvatarImg.src = dataUrl;
+      } else {
+        state.tempImageData = dataUrl;
+        addImageBtn.textContent = 'IMAGE ADDED ✔';
+      }
+
+      closeModal(uploadModal);
+      uploadModal.dataset.mode = '';
+      imageInput.value = '';
+    };
+    reader.readAsDataURL(file);
+  });
+
+  // Submit note -> buka modal konfirmasi
+  submitNoteBtn.addEventListener('click', () => {
+    openModal(confirmModal);
+  });
+
+  confirmYesBtn.addEventListener('click', () => {
+    handleSubmitNote();
+    closeModal(confirmModal);
+  });
+
+  // --------- NOTE CREATION ----------
+  function handleSubmitNote() {
+    const name = creatorName.value.trim() || 'Anonymous';
+    const text = creatorText.value.trim();
+
+    if (!text) {
+      alert('Tolong isi teks catatanmu dulu.');
+      return;
+    }
+
+    const id = Date.now().toString() + '-' + Math.random().toString(16).slice(2);
+    const date = new Date();
+    const options = { day: '2-digit', month: 'long', year: 'numeric' };
+    const formattedDate = date.toLocaleDateString('en-GB', options).toUpperCase();
+
+    const note = {
+      id,
+      name,
+      text,
+      date: formattedDate,
+      image: state.tempImageData,
+      avatar: state.tempAvatarData || creatorAvatarImg.src
+    };
+
+    state.notes.unshift(note);
+    state.selectedId = id;
+
+    // reset input tapi nama & avatar tetap
+    creatorText.value = '';
+    state.tempImageData = null;
+    addImageBtn.textContent = 'ADD SOME IMAGE HERE';
+
+    submitNoteBtn.textContent = 'SUCCESSFULLY!';
+    setTimeout(() => {
+      submitNoteBtn.textContent = 'SUBMIT YOUR NOTE!';
+    }, 1200);
+
+    saveNotesToStorage();
+    renderNotes();
+    renderPreview();
+  }
+
+  function renderNotes() {
+    notesList.innerHTML = '';
+    if (state.notes.length === 0) {
+      notesList.appendChild(notesEmpty);
+      notesEmpty.style.display = 'block';
+      return;
+    }
+    notesEmpty.style.display = 'none';
+
+    state.notes.forEach(note => {
+      const card = document.createElement('div');
+      card.className = 'note-card' + (note.id === state.selectedId ? ' active' : '');
+      card.dataset.id = note.id;
+
+      card.innerHTML = `
+        <div class="note-card-header">
+          <div class="note-card-avatar">
+            <img src="${note.avatar}" alt="">
+          </div>
+          <div>${escapeHtml(note.name.toUpperCase())}'S NOTE</div>
+        </div>
+        <div class="note-card-title">${escapeHtmlShort(note.text)}</div>
+        <div class="note-card-date">${note.date}</div>
+      `;
+
+      card.addEventListener('click', () => {
+        state.selectedId = note.id;
+        renderNotes();
+        renderPreview();
+      });
+
+      notesList.appendChild(card);
+    });
+  }
+
+  function renderPreview() {
+    const note = state.notes.find(n => n.id === state.selectedId);
+    if (!note) {
+      notePreview.innerHTML = `
+        <div class="note-preview-placeholder">
+          Make a note and select it from the left to see it here.
+        </div>`;
+      return;
+    }
+
+    notePreview.innerHTML = `
+      <div class="note-preview-header">
+        <div class="note-preview-avatar">
+          <img src="${note.avatar}" alt="">
+        </div>
+        <div class="note-preview-meta">
+          <div class="note-preview-label">${escapeHtml(note.name.toUpperCase())}'S NOTE</div>
+          <div class="note-preview-date">${note.date}</div>
+          <div class="note-preview-title">${escapeHtml(truncate(note.text, 40))}</div>
+        </div>
+      </div>
+      <div class="note-preview-body">${escapeHtml(note.text)}</div>
+      ${note.image ? `
+        <div class="note-preview-image">
+          <img src="${note.image}" alt="Note image">
+        </div>` : ''
+      }
+    `;
+  }
+
+  // Helpers
+  function escapeHtml(str) {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function escapeHtmlShort(str) {
+    return escapeHtml(truncate(str, 80));
+  }
+
+  function truncate(str, max) {
+    if (str.length <= max) return str;
+    return str.slice(0, max - 3) + '...';
+  }
+</script>
